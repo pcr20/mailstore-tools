@@ -6,3 +6,8 @@
 pylib/
 pylib.zip
 __pycache__/
+# indexes and exported mail
+*.sqlite
+*.sqlite-*
+*.db
+*.eml
