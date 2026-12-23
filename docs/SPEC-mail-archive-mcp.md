@@ -68,14 +68,25 @@ Data\*.dat + *.key ────────────────────�
   machine serving them, never on a network share. The `.dat` containers and key
   file may be read over a read-only network mount.
 
+## 3a. Where the build runs
+
+Claude Code runs on the **Ubuntu box**. From there it can do everything for the
+historic set (Phases 0 to 3) once the retired instance is on `O:` and mounted.
+
+It cannot see the Windows PC's local disk or run MailStore. The Windows-only work
+is marked **[Windows]** below: Phase 0 steps 5, 6 and 8, and the testing and
+installation of Phase 4. Write and unit-test the Phase 4 code on Ubuntu, then hand
+Paul a short checklist to run on the PC (or to give to a Claude session there).
+Do not try to reach the PC over the network unless Paul sets that up and says so.
+
 ## 4. Phase 0: discovery (do this first, change nothing, report to Paul)
 
-Read-only investigation on Paul's PC. Write results to `docs/discovery-<date>.md`
+Read-only investigation. Write results to `docs/discovery-<date>.md`
 (counts and names of folders only; no message content, no addresses beyond account
 labels).
 
-1. List `FOLDER` rows for both archives (`Mailstore`, wherever Paul says it now
-   lives, and `MailstoreLup`) with message
+1. List `FOLDER` rows for the retired `Mailstore` archive (ask Paul for its mount
+   path; `MailstoreLup` is on the PC, so its folder list is a **[Windows]** step) with message
    counts, and propose a folder-to-account map for: cmr, ann, paul, godfrey, ruth,
    lupin.
 2. Check whether **attachment** parts have a plain-text pointer, or only body
@@ -84,19 +95,22 @@ labels).
    distinct `CONTENTHASH` count.
 4. Time body-text decoding on a 5,000-message sample and extrapolate to the full
    archive. Measure total size of each `Data` folder.
-5. Test the archive trigger: `MailStoreHome.exe /c archive --id="<n>"` (syntax
+5. **[Windows]** Test the archive trigger: `MailStoreHome.exe /c archive --id="<n>"` (syntax
    from a 2013 write-up; verify against the shortcut MailStore itself creates via
    "Create Shortcut on Desktop"). Record whether a window appears, whether the
    process exits by itself, and its exit code. Use a profile in the `MailstoreLup`
    instance that Paul nominates.
-6. Confirm `fb_decrypt.py` output for the Lup `FileGroup` DB opens with a Firebird
+6. **[Windows]** Confirm `fb_decrypt.py` output for the Lup `FileGroup` DB opens with a Firebird
    available on the PC (MailStore's bundled engine without the plugin, or a stock
    Firebird 4). This is the index build path for the live instance.
 7. On the Ubuntu box: confirm the retired archive on `O:` is reachable (mount point,
    read-only), measure read speed for the `.dat` containers over that mount, and
    check free local disk for the index and a temporary `.fdb` copy.
-8. Inspect `paul-tools` (ask Paul for its location) and record how tools are
+8. **[Windows]** Inspect `paul-tools` (ask Paul for its location) and record how tools are
    registered, so Phase 4 follows its conventions.
+
+For the **[Windows]** steps, write a checklist (`docs/windows-checklist.md`) with
+the exact commands and what to record, and carry on without their results.
 
 **Stop after Phase 0 and wait for Paul's go-ahead.** Section 9 lists decisions
 that depend on these results.
@@ -190,6 +204,9 @@ a message and retrieves an attachment; an unauthenticated request gets 401; the
 endpoint does not answer from outside the VPN.
 
 ## 8. Phase 4: live tools in paul-tools (Windows)
+
+Built on Ubuntu, installed and accepted on the PC; see section 3a. It depends on
+the **[Windows]** discovery results, so do not finalise it before Paul returns them.
 
 - `mail_archive_run(profile)`: refuses if MailStore is already running; starts
   the profile using the command confirmed in Phase 0; waits for completion with a
