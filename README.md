@@ -56,6 +56,7 @@ tools/
 docs/
   mailstore-format.md     on-disk format, key file, schema, pointer mapping
   read-only-flag.md       Firebird read-only flag: Linux/Windows behaviour, MailStore's reaction
+  SPEC-mail-archive-mcp.md  specification for the MCP search/archive tools (to build)
 captures/
   schema_main_archive.txt successful schema + row-count dump
   attach_log_lup_failed.txt  the DPAPI failure on the Lup archive
