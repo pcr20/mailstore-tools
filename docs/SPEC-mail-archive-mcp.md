@@ -11,11 +11,15 @@ Two deployments share one code base:
 
 | | Historic | Live |
 |--|--|--|
-| Content | Frozen snapshot: CMR Surgical, Ann, Paul, Godfrey, Ruth mail up to the last sync | Lupin, Paul, Godfrey, Ruth, still being archived |
+| Instance | The main `Mailstore` instance, **retired**: Paul moves it to his `O:` drive and MailStore no longer runs against it | The `MailstoreLup` instance, which stays on the Windows PC and carries on archiving |
+| Content | CMR Surgical, Ann, Paul, Godfrey, Ruth mail up to the last sync | Lupin, plus Paul, Godfrey, Ruth going forward |
 | Changes | Never | After each archiving run |
-| Host | Linux, always on | Paul's Windows PC |
-| Front door | Public HTTPS MCP endpoint behind OAuth | New tools in the existing `paul-tools` local MCP server |
+| Host | Paul's local Ubuntu box, which can reach `O:`; always on | Paul's Windows PC |
+| Front door | MCP endpoint behind OAuth, reachable over the VPN only | New tools in the existing `paul-tools` local MCP server |
 | Capabilities | Full-text search (bodies and attachments), read message, list/extract attachments, export `.eml` | Trigger archiving (ideally headless), plus the same search/read tools over a refreshed index |
+
+Mail still in a mailbox when the main instance is retired will be archived again
+by the live instance. That duplication between the two sets is accepted.
 
 ## 2. What already exists (read these first)
 
@@ -60,6 +64,9 @@ Data\*.dat + *.key ────────────────────�
   It never opens an archive's own `.fdb` and never writes into an archive folder.
 - One archive set = one directory holding `index.sqlite`, a config file, and a
   path to the archive `Data` folder.
+- `index.sqlite` and any temporary `.fdb` copy live on the **local disk** of the
+  machine serving them, never on a network share. The `.dat` containers and key
+  file may be read over a read-only network mount.
 
 ## 4. Phase 0: discovery (do this first, change nothing, report to Paul)
 
@@ -67,7 +74,8 @@ Read-only investigation on Paul's PC. Write results to `docs/discovery-<date>.md
 (counts and names of folders only; no message content, no addresses beyond account
 labels).
 
-1. List `FOLDER` rows for both archives (`Mailstore`, `MailstoreLup`) with message
+1. List `FOLDER` rows for both archives (`Mailstore`, wherever Paul says it now
+   lives, and `MailstoreLup`) with message
    counts, and propose a folder-to-account map for: cmr, ann, paul, godfrey, ruth,
    lupin.
 2. Check whether **attachment** parts have a plain-text pointer, or only body
@@ -79,11 +87,15 @@ labels).
 5. Test the archive trigger: `MailStoreHome.exe /c archive --id="<n>"` (syntax
    from a 2013 write-up; verify against the shortcut MailStore itself creates via
    "Create Shortcut on Desktop"). Record whether a window appears, whether the
-   process exits by itself, and its exit code. Use a profile Paul nominates.
-6. Confirm `fb_decrypt.py` output opens with a Firebird available on the PC
-   (MailStore's bundled engine without the plugin, or a stock Firebird 4), for
-   both archives. This is the build path for Lup on Windows.
-7. Inspect `paul-tools` (ask Paul for its location) and record how tools are
+   process exits by itself, and its exit code. Use a profile in the `MailstoreLup`
+   instance that Paul nominates.
+6. Confirm `fb_decrypt.py` output for the Lup `FileGroup` DB opens with a Firebird
+   available on the PC (MailStore's bundled engine without the plugin, or a stock
+   Firebird 4). This is the index build path for the live instance.
+7. On the Ubuntu box: confirm the retired archive on `O:` is reachable (mount point,
+   read-only), measure read speed for the `.dat` containers over that mount, and
+   check free local disk for the index and a temporary `.fdb` copy.
+8. Inspect `paul-tools` (ask Paul for its location) and record how tools are
    registered, so Phase 4 follows its conventions.
 
 **Stop after Phase 0 and wait for Paul's go-ahead.** Section 9 lists decisions
@@ -151,25 +163,31 @@ Queries are read-only: open SQLite read-only, open `.dat` files read-only.
 Acceptance: unit tests against a small synthetic fixture archive built in the
 test suite (no real mail in the repo); CLI parity with the existing three commands.
 
-## 7. Phase 3: historic server on Linux
+## 7. Phase 3: historic server on the local Ubuntu box
 
-- **Snapshot procedure** (documented, run by Paul or with his confirmation): copy
-  the archive folder to the Linux host, make it read-only, build the index there
-  (Firebird needed only for this step: `fb_decrypt.py` then stock Firebird 4; see
-  `docs/linux-stock-firebird.md`), then delete the decrypted `.fdb` copy.
+- **Retirement** (Paul does this): close MailStore for the main instance for good
+  and move its folder to `O:`. Nothing in this build moves or copies the archive.
+- **Mount**: the Ubuntu box mounts the archive read-only.
+- **Index build**: copy `MailStoreFileGroup.fdb` and its key to local disk, run
+  `fb_decrypt.py`, index through stock Firebird 4 (needed only for this step; see
+  `docs/linux-stock-firebird.md`), then delete both `.fdb` copies. Built once,
+  since the set never changes.
 - **Server**: MCP over streamable HTTP, exposing the Phase 2 functions as tools.
   All tools are read-only.
+- **Network**: listens on the LAN/VPN only; not exposed to the public internet.
+  See decision D5 for how Claude reaches it.
 - **Auth**: OAuth 2.1 as MCP remote servers require; single authorised user.
-  Reuse the pattern of Paul's existing hosted MCP connector if there is one (ask).
+  Reuse the pattern of Paul's existing MCP connectors if there is one (ask).
   No unauthenticated endpoint may return archive data, including health checks.
 - **Deployment**: systemd unit, runs as an unprivileged user with read-only access
-  to the data; TLS at the existing reverse proxy; request log without message
-  content.
+  to the data; request log without message content.
 - **At rest**: the key file plus the containers is everything needed to read the
-  mail. Document where they sit and who can read them; see decision D1.
+  mail. They stay on Paul's own storage at home; only the index is on the Ubuntu
+  box. Document who can read each.
 
-Acceptance: Claude connects to the endpoint as a custom connector, searches, opens
-a message and retrieves an attachment; an unauthenticated request gets 401.
+Acceptance: Claude reaches the endpoint by the route chosen in D5, searches, opens
+a message and retrieves an attachment; an unauthenticated request gets 401; the
+endpoint does not answer from outside the VPN.
 
 ## 8. Phase 4: live tools in paul-tools (Windows)
 
@@ -182,7 +200,9 @@ a message and retrieves an attachment; an unauthenticated request gets 401.
   OneDrive, run the incremental indexer, delete the copy.
 - The Phase 2 search/read tools over the live index, same names and shapes as the
   historic server so Claude can use either.
-- Both live instances (`Mailstore`, `MailstoreLup`) are separate archive sets.
+- The only live instance is `MailstoreLup`. Its index is built through
+  `fb_decrypt.py` (MailStore's `DBCrypt.dll` does not open this archive from our
+  scripts).
 
 Acceptance: trigger a run for one profile, see new mail appear in search after the
 refresh, with the archive files' hashes unchanged by our tooling (only MailStore
@@ -190,17 +210,27 @@ writes to them).
 
 ## 9. Decisions for Paul (defaults apply unless he says otherwise)
 
-- **D1 Hosting of the historic set.** Default: the Vultr Debian box, as proposed.
-  Alternative: keep data at home and expose only the endpoint through the VPN.
-  Needs the `Data` folder size from Phase 0 against the box's disk.
-- **D2 How the split is made.** Default: the historic set is a frozen copy of the
-  current main archive, indexed for the listed accounts only; the existing
-  instances carry on as the live ones. Overlap between the two sets is accepted.
-- **D3 Live search.** Default: included (Phase 4). Drop it to shrink Phase 4 to
-  the archive trigger alone.
-- **D4 Ann's and others' mail in a public-facing service.** Default: all listed
-  accounts are served to Paul's single login. Say if any account should be
-  excluded from the hosted set.
+Decided on 2026-12-23:
+
+- **D1 Hosting of the historic set.** Paul's local Ubuntu box, behind the VPN,
+  reading the archive from `O:`. Recorded alternative: the Vultr Debian box with a
+  public OAuth endpoint, which would put the key and containers on a VPS.
+- **D2 How the split is made.** The main `Mailstore` instance is retired and
+  becomes the historic set as it stands. `MailstoreLup` is the one live instance.
+  Duplication between the two is accepted.
+- **D3 Live search.** Included, on the `MailstoreLup` instance (Phase 4).
+
+Still open (defaults apply unless Paul says otherwise):
+
+- **D4 Accounts served.** Default: all accounts in the retired instance are
+  indexed and served to Paul's single login. Say if any should be excluded.
+- **D5 How Claude reaches the historic server.** It is on the VPN only. Claude's
+  cloud-hosted connectors need a public URL, so they cannot reach it directly.
+  Default: reach it from sessions that go through Paul's PC (a `paul-tools`
+  proxy tool, or a local MCP entry pointing at the VPN address). Alternative: a
+  reverse proxy on the Vultr box forwarding over the VPN, which makes it always
+  available while the data stays at home. Confirm with Paul before building
+  either.
 
 ## 10. Rules for the build
 
@@ -209,8 +239,9 @@ writes to them).
   a file MailStore uses.
 - Never commit key files, databases, containers, indexes, or real message content.
   Tests use synthetic data. Check `.gitignore` covers new artefact types.
-- Don't run an archiving profile, copy data to another machine, or expose a
-  network endpoint without Paul's explicit go-ahead for that step.
+- Don't run an archiving profile, copy archive data to another machine, or expose
+  a network endpoint without Paul's explicit go-ahead for that step. Copying the
+  `.fdb` and key to local temp for an index build is expected; delete them after.
 - Commit per phase with a clear message; update `README.md` and add user docs for
   each front end.
 
