@@ -1,0 +1,56 @@
+== Live archive: set hdr_read_only on Mailstore\Data\MailStoreFileGroup.fdb (fg_setro) ==
+21:39:37 file ...\Mailstore\Data\MailStoreFileGroup.fdb size=952287232
+21:39:37 hdr_flags 0x52 -> 0x72
+21:39:37 VERIFY hdr_flags now 0x72  size=952287232  OK
+-> MailStore Home then failed to start: "Unable to open the master database in
+   ...\Mailstore\Data. Archive store #1 is currently not available."
+21:41:57 hdr_flags 0x72 -> 0x52          (fg_undo)
+21:41:57 VERIFY hdr_flags now 0x52  size=952287232  OK
+21:42:47 ERROR: PermissionError(13, 'Permission denied')   (a later run; cause not confirmed, presumably MailStore open)
+
+== Linux, Firebird 4.0.6 + DBCRYPT plugin, copy of Lup MailStoreFileGroup.fdb ==
+orig hash 50b48b0178863f43
+set ('0x52', '0x72')
+flip back while attached ('0x72', '0x52') hash==orig: True
+MAIL (24243,)
+(24243, 917261)
+PARTS (126248,)
+2nd attach same process (3,)
+after close hash==orig: True
+
+== Windows, MailStore's bundled Firebird 4 x86, temp copy of MailStoreMaster.fdb (fbwin_fliptest) ==
+23:18:16 python 3.15.1 | size 1605632
+23:18:16 orig hash 9e06a597c542d744 flags 0x52
+23:18:16 --- TEST 1: flag set, attach, flip back while attached ---
+23:18:16 set bit 0x52->0x72
+23:18:16 attached; engine 4.0 | relations 69
+23:18:16 read file while attached: OK 64
+23:18:16 FLIP BACK WHILE ATTACHED: FAILED PermissionError(13, 'Permission denied')
+23:18:16 query after flip attempt: OK 69
+23:18:16 detached; flags 0x72
+23:18:16 flip back after detach 0x72->0x52
+23:18:16 hash == orig: True
+23:18:16 --- TEST 2 (control): no flag, plain attach - does Firebird write to the file? ---
+23:18:16 attached read-write; relations 69
+23:18:16 write-open file while attached RW: FAILED PermissionError(13, 'Permission denied')
+23:18:16 hash == orig after plain RW attach: False
+23:18:16 DONE
+
+== Windows, same engine, temp copy of MailStoreMaster.fdb (fbwin_rotest) ==
+23:21:04 orig hash 9e06a597c542d744 flags 0x52
+23:21:04 --- A: file attribute READ-ONLY, header flag CLEAR ---
+23:21:04 A: ATTACH FAILED: no permission for read-write access to database C:\USERS\PCR20\APPDATA\LOCAL\TEMP\MSROTEST\MAILSTOREMASTER.FDB
+23:21:04 A: hash == orig: True
+23:21:04 --- B: file attribute READ-ONLY, header flag SET ---
+23:21:04 B: set bit 0x52->0x72
+23:21:04 B: ATTACH OK; relations 69
+23:21:04 B: MON$READ_ONLY = 1
+23:21:04 B: other process write-open while attached: DENIED winerror=5
+23:21:04 B: file unchanged by session: True
+23:21:04 --- C: file WRITABLE, header flag SET (reference) ---
+23:21:04 C: ATTACH OK; relations 69
+23:21:04 C: MON$READ_ONLY = 1
+23:21:04 C: other process write-open while attached: DENIED winerror=32
+23:21:04 C: file unchanged by session: True
+23:21:04 restore bit 0x72->0x52 | hash == orig: True
+23:21:04 DONE

@@ -52,8 +52,9 @@ normally read-only:
 
 1. Open from a **writable copy** of the `.fdb` (archive bytes preserved elsewhere).
 2. Mark the database read-only once — `gfix -mode read_only <db>` (one header
-   write) — after which it opens read-only even from read-only media, in place,
-   forever.
+   write) — after which it opens read-only even from read-only media, in place.
+   **Do not leave the flag set on the copy MailStore Home uses: MailStore refuses
+   to start with it.** See `docs/read-only-flag.md`.
 
 If you need the files byte-for-byte untouched and read-only, prefer **A2**
 (`tools/fb_decrypt.py`) which writes a separate plaintext copy and never needs the

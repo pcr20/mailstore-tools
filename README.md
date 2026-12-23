@@ -52,11 +52,14 @@ tools/
   run_mainarchive.bat     runner for the main archive (Master + FileGroup)
   run_lup.bat             runner for the Lup archive (fails: DPAPI binding)
   requirements.txt        python deps (pure-python; bundle offline if needed)
+  readonly-tests/         scripts behind docs/read-only-flag.md
 docs/
   mailstore-format.md     on-disk format, key file, schema, pointer mapping
+  read-only-flag.md       Firebird read-only flag: Linux/Windows behaviour, MailStore's reaction
 captures/
   schema_main_archive.txt successful schema + row-count dump
   attach_log_lup_failed.txt  the DPAPI failure on the Lup archive
+  readonly_flag_tests_2026-11-15.txt  logs of the read-only flag tests
 ```
 
 ## Running
