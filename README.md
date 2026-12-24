@@ -44,26 +44,65 @@ the **Windows user + machine that created the archive**:
 See `captures/attach_log_lup_failed.txt` for the failure and
 `captures/schema_main_archive.txt` for the successful dump.
 
+## Search and read without MailStore (`mailarchive/`)
+
+The `mailarchive` package indexes an archive into SQLite (FTS5) and then
+searches and reads it with no MailStore and no Firebird at query time. It is
+the build described in [docs/SPEC-mail-archive-mcp.md](docs/SPEC-mail-archive-mcp.md).
+
+| Step | Doc | State |
+|--|--|--|
+| Build the index (bodies and attachment text, incremental) | [docs/indexing.md](docs/indexing.md) | done |
+| Search and read from the command line or Python | [docs/cli.md](docs/cli.md) | done |
+| MCP server over HTTP with OAuth, for the retired archive | [docs/server.md](docs/server.md) | code and tests done; not deployed |
+| Live tools for `paul-tools` on Windows | [docs/paul-tools.md](docs/paul-tools.md) | draft, waiting for [docs/windows-checklist.md](docs/windows-checklist.md) |
+
+```
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[build,server,test]"
+.venv/bin/python -m pytest                      # synthetic data only
+.venv/bin/python -m mailarchive <set> build --fbclient <libfbclient> --tmp /var/tmp
+.venv/bin/python -m mailarchive <set> search "invoice" --account paul --since 2020-01-01
+```
+
+Rules the tools keep: the archive folder is never written to, an archive's own
+`.fdb` is never opened in place (only a temporary decrypted copy, deleted
+afterwards), and no key file, database, container, index or real mail belongs
+in this repository.
+
 ## Layout
 
 ```
+mailarchive/
+  crypto.py container.py   key unwrap; .dat container reader
+  fbdecrypt.py source.py   plaintext copy of an .fdb; rows from it via Firebird
+  config.py indexer.py     archive-set config; the index build
+  extract.py textutil.py   attachment text; header and body text helpers
+  query.py cli.py tools.py read-only query API, command line, shared tool set
+  oauth.py mcp_server.py   single-user OAuth; MCP server over HTTP
+  live.py paul_tools.py    draft: live instance on Windows
+tests/                    synthetic archive and the test suite
+deploy/                   systemd unit for the historic server
 tools/
+  fb_decrypt.py           decrypt a copy of an .fdb for stock Firebird
+  setup-firebird-nosudo.sh  unpack Ubuntu's Firebird 4 packages without installing
   dump_schema.py          schema dumper (firebird-driver -> MailStore fbclient)
   run_mainarchive.bat     runner for the main archive (Master + FileGroup)
   run_lup.bat             runner for the Lup archive (fails: DPAPI binding)
-  requirements.txt        python deps (pure-python; bundle offline if needed)
   readonly-tests/         scripts behind docs/read-only-flag.md
 docs/
-  mailstore-format.md     on-disk format, key file, schema, pointer mapping
-  read-only-flag.md       Firebird read-only flag: Linux/Windows behaviour, MailStore's reaction
-  SPEC-mail-archive-mcp.md  specification for the MCP search/archive tools (to build)
+  SPEC-mail-archive-mcp.md  the specification
+  discovery-2026-12-23.md   Phase 0 results for the retired archive
+  windows-checklist.md      steps that need the Windows PC
+  indexing.md cli.md server.md paul-tools.md   user docs
+  mailstore-format.md container-format.md database-cipher.md   the format
+  linux-stock-firebird.md read-only-flag.md firebird-crypt-plugin.md
 captures/
   schema_main_archive.txt successful schema + row-count dump
   attach_log_lup_failed.txt  the DPAPI failure on the Lup archive
   readonly_flag_tests_2026-11-15.txt  logs of the read-only flag tests
 ```
 
-## Running
+## Running `dump_schema.py`
 
 Needs Windows (the plugin is a 32-bit Windows DLL using the Windows crypto API)
 and Python 3.11+. Install deps, or bundle them offline into a `pylib/` folder
@@ -79,9 +118,7 @@ The database copy must have its matching `.key` in the same folder, and the
 
 ## Getting actual message bodies
 
-The schema gets you a searchable **header-level** index immediately
-(`MAIL.DISPLAYSUBJECT` / `DISPLAYFROMORTO` / `DATE` / `FOLDERID`). The message
-**bodies** live in the separately-encoded `*.dat` containers that
-`MIMEENTITY` points into (see the format doc). Reversing that container encoding
-is not done here; for bodies, MailStore Home's **EML export** remains the clean
-route.
+Bodies and attachments live in the `*.dat` containers that `MIMEENTITY` points
+into. The container format is documented in
+[docs/container-format.md](docs/container-format.md) and read by
+`mailarchive/container.py`; see the section above.

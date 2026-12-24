@@ -6,7 +6,7 @@ opens — validated end-to-end on Firebird 4.0.6. **A1** is an in-place crypt pl
 
 ## A2 — decrypt to a plaintext Firebird database
 
-`tools/fb_decrypt.py` reads a MailStore `.fdb` + its `.key` and writes an ordinary
+`tools/fb_decrypt.py` (logic in `mailarchive/fbdecrypt.py`) reads a MailStore `.fdb` + its `.key` and writes an ordinary
 unencrypted Firebird 4 database:
 
 - For every page whose `pag_flags` has `crypted_page` (0x80): AES-256-**ECB**
@@ -34,6 +34,15 @@ is `libtommath.so.0` (Firebird bundles libtomcrypt but not libtommath); install
 the distro `libtommath` or build it from source and symlink the soname. ICU is
 the distro's. Then `isql <plain.fdb>` (embedded) or point `firebird-driver` at
 `libfbclient.so`.
+
+### Without sudo (Ubuntu)
+
+`tools/setup-firebird-nosudo.sh <dir>` fetches the distribution's Firebird 4
+packages with `apt-get download`, unpacks them into `<dir>` with `dpkg -x` and
+writes `<dir>/env.sh`. Nothing is installed. The embedded engine then opens a
+decrypted copy with a two-line `firebird.conf` (`Providers = Engine13`,
+`ServerMode = Classic`). This is how the index build runs on the Ubuntu box
+([indexing.md](indexing.md)).
 
 ## DPAPI / portability note
 

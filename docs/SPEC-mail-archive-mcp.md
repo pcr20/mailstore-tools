@@ -36,6 +36,12 @@ by the live instance. That duplication between the two sets is accepted.
 - `plugin/`: Firebird crypt plugin for Linux (not needed by this spec).
 - `docs/read-only-flag.md`: why the live `.fdb` must never be opened in place.
 
+> Note, 2026-12-24: the stand-alone scripts above (`mailstore_lib.py`,
+> `mailstore_read.py`, `build_index.py`) were replaced by the `mailarchive`
+> package in Phase 1. Phase 0 found that the retired archive has **no** stored
+> plain-text copies (the pointer columns are empty), so all text comes from our
+> own extraction; see `discovery-2026-12-23.md`.
+
 Known facts the design relies on:
 
 - `MIMEENTITY` rows point into `Data\<N>.dat` three ways: raw content, an

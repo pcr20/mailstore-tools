@@ -11,3 +11,6 @@ __pycache__/
 *.sqlite-*
 *.db
 *.eml
+.venv/
+.pytest_cache/
+*.egg-info/

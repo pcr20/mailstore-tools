@@ -1,0 +1,26 @@
+[project]
+name = "mailarchive"
+version = "0.2.0"
+description = "Search and read MailStore Home archives without the MailStore application"
+requires-python = ">=3.11"
+dependencies = [
+    "pycryptodome>=3.20",
+    "olefile>=0.47",        # legacy .doc/.ppt/.msg text
+    "xlrd>=2.0",            # legacy .xls text
+    "tnefparse>=1.4",       # winmail.dat
+    "pypdf>=4",             # PDF text where pdftotext is not installed
+]
+
+[project.optional-dependencies]
+build = ["firebird-driver>=2.1"]     # index build only
+server = ["mcp>=2.4,<3", "uvicorn>=0.30"]
+test = ["pytest>=8"]
+
+[project.scripts]
+mailarchive = "mailarchive.cli:main"
+
+[tool.setuptools]
+packages = ["mailarchive"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

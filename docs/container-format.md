@@ -65,11 +65,17 @@ enough for millions of entries. Header/plaintext/content parts are stored as
 separate entries; a full message is reassembled from its `MIMEENTITY` tree
 (root headers + boundary-delimited child parts).
 
+An entry's length is the `mse1len` field. The offset of the next table slot is
+not a reliable end: the last slot (1022 of 1023) has no successor, and unused
+slots hold all-ones.
+
 ## Tools
 
-- `tools/mailstore_lib.py` — key unwrap, container decode, message reassembly.
-- `tools/mailstore_read.py` — CLI: `search`, `eml <mailid>`, `text <mailid>`
-  against the SQLite index + the untouched `Data\` folder.
+- `mailarchive/container.py`: container decode (whole file in memory for bulk
+  passes, or seeking for single entries).
+- `mailarchive/query.py`: message reassembly (`export_eml`), body text,
+  attachments, against the SQLite index and the untouched `Data\` folder.
+  Command line: `python -m mailarchive <set> search | text | eml` ([cli.md](cli.md)).
 
 Verified: reconstructed messages parse as valid RFC822/MIME (correct Subject,
 From, Date, multipart structure, and decoded bodies).

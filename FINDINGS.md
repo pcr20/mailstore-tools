@@ -117,8 +117,9 @@ on the per-entry `MSE1` marker, not by a monotonic heuristic.
 
 ## 5. Result — in-place reader
 
-`tools/mailstore_lib.py` + `tools/mailstore_read.py` reconstruct any message from
-the SQLite index (built by `build_index.py`) and the untouched `Data\` folder.
+The reader (first `tools/mailstore_lib.py` + `tools/mailstore_read.py`, since
+replaced by the `mailarchive` package) reconstructs any message from
+the SQLite index and the untouched `Data\` folder.
 AES uses `pycryptodome` if present, otherwise **Windows CNG via ctypes**, so it
 runs with no binary dependencies (tested on Python 3.15).
 
@@ -132,9 +133,9 @@ Verified end-to-end on the live archive:
 Everything is read-only; the archive is never modified.
 
 ```
-py -3 mailstore_read.py <key> <Data dir> index.db search "<fts>"
-py -3 mailstore_read.py <key> <Data dir> index.db text  <mailid>
-py -3 mailstore_read.py <key> <Data dir> index.db eml   <mailid> out.eml
+python -m mailarchive <set> search "<fts>"
+python -m mailarchive <set> text  <mailid>
+python -m mailarchive <set> eml   <mailid> out.eml
 ```
 
 ---
@@ -167,12 +168,11 @@ protects only the application's own open path, not the data at rest. Treat the
 | file | purpose |
 |---|---|
 | `tools/dump_schema.py` | attach the encrypted DBs via the bundled engine + plugin; dump schema |
-| `tools/build_index.py` | extract `MAIL` + `MIMEENTITY` into SQLite (+ FTS5) |
-| `tools/search_index.py` | query the header/file index (stdlib only) |
-| `tools/mailstore_lib.py` | key unwrap, container decode, MIME reassembly |
-| `tools/mailstore_read.py` | in-place, read-only reader CLI (search / text / eml) |
+| `mailarchive/indexer.py` | index `MAIL` + `MIMEENTITY`, body text and attachment text into SQLite (FTS5) |
+| `mailarchive/crypto.py`, `container.py` | key unwrap, container decode |
+| `mailarchive/query.py`, `cli.py` | read-only search / text / eml / attachments |
 | `docs/mailstore-format.md` | databases, key file, schema |
 | `docs/container-format.md` | container + entry format and cipher |
-| `docs/searching.md` | building and querying the index |
+| `docs/indexing.md`, `docs/cli.md` | building and querying the index |
 
 > **Update:** Lup is in fact fully recoverable without the recovery passphrase. The DPAPI wall only blocks MailStore's *own* Firebird plugin; our reader derives the content key from the clear `masterkey`, so it decrypts Lup too (verified: Lup FileGroup opened on stock Linux Firebird, 24,243 messages). See `docs/linux-stock-firebird.md`.
