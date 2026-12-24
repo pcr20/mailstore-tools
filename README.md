@@ -54,7 +54,7 @@ the build described in [docs/SPEC-mail-archive-mcp.md](docs/SPEC-mail-archive-mc
 |--|--|--|
 | Build the index (bodies and attachment text, incremental) | [docs/indexing.md](docs/indexing.md) | done |
 | Search and read from the command line or Python | [docs/cli.md](docs/cli.md) | done |
-| MCP server over HTTP with OAuth, for the retired archive | [docs/server.md](docs/server.md) | code and tests done; not deployed |
+| Internal API for the retired archive, which Claude reaches through calmcp | [docs/server.md](docs/server.md), [docs/internal-api.md](docs/internal-api.md) | code and tests done; not deployed; calmcp side not built |
 | Live tools for `paul-tools` on Windows | [docs/paul-tools.md](docs/paul-tools.md) | draft, waiting for [docs/windows-checklist.md](docs/windows-checklist.md) |
 
 ```
@@ -78,7 +78,7 @@ mailarchive/
   config.py indexer.py     archive-set config; the index build
   extract.py textutil.py   attachment text; header and body text helpers
   query.py cli.py tools.py read-only query API, command line, shared tool set
-  oauth.py mcp_server.py   single-user OAuth; MCP server over HTTP
+  api_server.py            internal HTTP API that calmcp calls
   live.py paul_tools.py    draft: live instance on Windows
 tests/                    synthetic archive and the test suite
 deploy/                   systemd unit for the historic server
@@ -94,6 +94,7 @@ docs/
   discovery-2026-12-23.md   Phase 0 results for the retired archive
   windows-checklist.md      steps that need the Windows PC
   indexing.md cli.md server.md paul-tools.md   user docs
+  internal-api.md calmcp-integration-prompt.md   the calmcp route
   mailstore-format.md container-format.md database-cipher.md   the format
   linux-stock-firebird.md read-only-flag.md firebird-crypt-plugin.md
 captures/

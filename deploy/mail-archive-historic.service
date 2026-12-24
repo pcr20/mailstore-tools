@@ -1,11 +1,11 @@
-# systemd unit for the historic mail-archive MCP server.
+# systemd unit for the historic mail-archive internal API (called by calmcp).
 # Install (needs sudo; see docs/server.md):
 #   sudo cp deploy/mail-archive-historic.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now mail-archive-historic
 # Edit User, the paths and RequiresMountsFor to match the machine first.
 
 [Unit]
-Description=Mail archive MCP server (historic set)
+Description=Mail archive internal API (historic set)
 After=network-online.target
 Wants=network-online.target
 RequiresMountsFor=/mnt/mailarchive
@@ -15,7 +15,7 @@ Type=simple
 User=mailarchive
 Group=mailarchive
 WorkingDirectory=/opt/mailstore-tools
-ExecStart=/opt/mailstore-tools/.venv/bin/python -m mailarchive.mcp_server serve /var/lib/mailarchive/historic
+ExecStart=/opt/mailstore-tools/.venv/bin/python -m mailarchive.api_server serve /var/lib/mailarchive/historic
 Restart=on-failure
 RestartSec=5
 
@@ -33,7 +33,8 @@ RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 CapabilityBoundingSet=
-# the only folder the service may write: auth.json (sign-ins) lives beside the index
+# the set folder: index, config, api.secret and the TLS key. The index is opened read-only,
+# but SQLite still needs to write its -shm file beside a WAL-mode database.
 ReadWritePaths=/var/lib/mailarchive/historic
 UMask=0077
 

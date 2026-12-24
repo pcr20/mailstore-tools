@@ -13,8 +13,8 @@ dependencies = [
 
 [project.optional-dependencies]
 build = ["firebird-driver>=2.1"]     # index build only
-server = ["mcp>=2.4,<3", "uvicorn>=0.30"]
-test = ["pytest>=8"]
+server = ["starlette>=0.40", "uvicorn>=0.30"]
+test = ["pytest>=8", "httpx>=0.27"]   # httpx: starlette's test client
 
 [project.scripts]
 mailarchive = "mailarchive.cli:main"

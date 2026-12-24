@@ -1,85 +1,98 @@
-# Historic server: MCP over HTTP on the Ubuntu box
+# Historic server: how Claude reaches the retired archive
 
-`mailarchive/mcp_server.py` serves one archive set as an MCP server over
-streamable HTTP. All its tools are read-only. Every MCP request needs an OAuth
-bearer token.
+Claude reaches the retired archive through **calmcp**, Paul's existing
+calendar-and-mail connector on the Vultr box. calmcp signs Claude in (Entra,
+owner only) and forwards each archive tool call over the VPN to a small
+internal API on the Ubuntu box at home, which holds the index and reads the
+archive. The mail never leaves home except as answers to those calls.
 
-Status: the code and its tests are in place and have been run in-process only.
-**It has not been started on a network address.** Doing that, the read-only
-mount and the systemd unit all need Paul's go-ahead (spec sections 7 and 10) and
-`sudo`.
+```
+Claude (web, phone, desktop)
+  -> https://calmcp...            Apache + calmcp on the Vultr box: sign-in, owner gate
+  -> VPN -> home router -> LAN
+  -> mailarchive.api_server       Ubuntu box: shared secret, one allowed caller
+  -> index.sqlite (local) and the archive containers (NAS, read-only)
+```
 
-## Tools
+This replaces the plan in the specification for a stand-alone MCP server with
+its own OAuth (decision D5, settled 2026-12-24): no new public endpoint, no
+second sign-in, and the tools appear in the connector Paul already uses,
+including on his phone.
 
-| Tool | Does |
-|--|--|
-| `mail_search` | full-text search with account, folder, date, sender, recipient and attachment filters |
-| `mail_get_message` | one message: text, HTML, headers or all, plus its attachment list |
-| `mail_list_attachments` | a message's attachments and whether each has searchable text |
-| `mail_get_attachment_text` | the text extracted from an attachment |
-| `mail_get_attachment` | the file itself, inline up to `max_attachment_bytes` (images as images) |
-| `mail_export_eml` | the whole message as an `.eml`, up to the same size cap |
-| `mail_list_accounts`, `mail_list_folders`, `mail_stats` | what the archive holds |
+Status: the API and its tests are in place and have been run in-process only.
+**Nothing is listening.** Starting it on the LAN, the firewall rule, the
+read-only mount and the systemd unit need Paul's go-ahead and `sudo`. The
+calmcp side is described in [calmcp-integration-prompt.md](calmcp-integration-prompt.md)
+and is not built yet.
 
-The live tools planned for `paul-tools` use the same names and shapes.
+The contract between the two ends is [internal-api.md](internal-api.md).
 
 ## Configuration
 
-Add a `[server]` table to the set's `config.toml`:
+Add a `[server]` table to the set's `config.toml` (nothing in it is secret):
 
 ```toml
 [server]
-host = "127.0.0.1"                   # address to listen on; default is loopback only
-port = 8765
-public_url = "https://mail-archive.example.lan:8765"   # the URL clients use
-certfile = "/etc/mailarchive/tls/fullchain.pem"        # when serving https directly
-keyfile  = "/etc/mailarchive/tls/key.pem"
-allowed_hosts = []                   # extra Host header values to accept
-allowed_origins = []                 # extra browser Origins to accept
-max_attachment_bytes = 5000000
+host = "192.168.x.y"                 # this box's LAN address; default 127.0.0.1
+port = 8770
+allowed_clients = ["10.x.y.z"]       # the Vultr box, as this box sees it
+certfile = "/var/lib/mailarchive/historic/tls/cert.pem"
+keyfile  = "/var/lib/mailarchive/historic/tls/key.pem"
+max_attachment_bytes = 104857600
 ```
 
-- `public_url` must be `https://` unless it is a loopback address: the MCP SDK
-  refuses a plain-http OAuth issuer anywhere else. So a server reached over the
-  VPN needs a certificate the client trusts, or a TLS-terminating proxy in
-  front of it. Which one depends on decision D5.
-- Requests whose `Host` header is not the public URL's host, the listen
-  address or an entry in `allowed_hosts` are refused (DNS-rebinding guard).
-- With no `[server]` table it listens on `127.0.0.1:8765` only.
+- `host` must be a loopback or private address. `0.0.0.0` and public
+  addresses are refused, so it cannot be opened to the internet by a typo.
+- `allowed_clients` must be private addresses or networks. Keep it to the one
+  address calmcp calls from. Check what that is with the first refused request
+  in the log (`refused: source ...`), since it depends on the router.
+- Port 8765 is already in use on this box, so the default here is 8770.
 
-## Sign-in (OAuth 2.1, one user)
+`python -m mailarchive.api_server check <set>` prints the settings and whether
+the secret and index are in place. It never prints the secret.
 
-The server is its own authorization server, built on the MCP SDK's handlers:
-dynamic client registration, authorization code with PKCE, refresh tokens that
-rotate on use, revocation.
+## The shared secret
 
-- Set the password once, on the box (it is prompted for and never echoed):
+```
+python -m mailarchive.api_server new-secret <set>
+```
 
-  ```
-  python -m mailarchive.mcp_server set-password /var/lib/mailarchive/historic
-  ```
+writes 64 random characters to `<set>/api.secret`, mode 0600, and prints only
+the path. The server refuses to start if that file is readable by anyone but
+its owner. Copy the contents to calmcp's settings on the Vultr box (the
+integration prompt says where) over SSH, not through a chat or a document.
+`--replace` makes a new one; calmcp then needs the new value.
 
-  Setting it again ends every existing sign-in.
-- When a client connects, the browser opens the server's `/login` page, which
-  names the client and where it will return to, and asks for the password.
-- Five wrong passwords lock sign-in for 15 minutes.
-- A client may only register redirect URIs under `https://claude.ai/`,
-  `https://claude.com/` or a loopback address (`redirect_prefixes` to change).
-- Access tokens last 1 hour, refresh tokens 60 days.
-- `auth.json` beside the index holds the password as an scrypt hash, the
-  registered clients and SHA-256 hashes of the tokens. It is mode 0600. No
-  password or token is stored or logged in clear.
+## TLS between the two boxes
 
-Open routes, none of which returns archive data: the two `/.well-known/`
-metadata documents, `/register`, `/authorize`, `/token`, `/revoke`, `/login`.
-There is no health-check route. Anything else without a valid token gets 401
-(or 404 for an unknown path).
+The last hop, home router to this box, is the home LAN in clear unless the API
+serves TLS. A self-signed certificate that calmcp pins is enough:
+
+```
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+  -subj "/CN=mailarchive" -addext "subjectAltName=IP:192.168.x.y" \
+  -keyout key.pem -out cert.pem
+chmod 600 key.pem
+```
+
+Give calmcp `cert.pem` (it is not secret) as the only certificate it trusts
+for this call.
+
+## Who may call, and what they get
+
+- A request from any address not in `allowed_clients` gets 403, whatever it
+  carries.
+- A request without the secret gets 401. That includes `ping`: there is no
+  open health check.
+- Ten bad secrets in 15 minutes lock the API for the rest of the window.
+- All tools are read-only. Nothing in the API writes to the index or the
+  archive.
 
 ## Log
 
-To stdout (the journal under systemd): one line per HTTP request with method,
-path and status, and one per tool call with the tool name, ids, hit count and
-time taken. Never search text, message content, passwords or tokens.
+To stdout (the journal under systemd): one line per call with the tool name,
+outcome, ids, hit or byte count and time taken; one line per refusal with the
+peer address. Never search text, message content or the secret.
 
 ## Deployment steps (need sudo; not done yet)
 
@@ -98,11 +111,16 @@ time taken. Never search text, message content, passwords or tokens.
    sudo useradd --system --home /var/lib/mailarchive --shell /usr/sbin/nologin mailarchive
    sudo install -d -o mailarchive -g mailarchive -m 700 /var/lib/mailarchive/historic
    # copy index.sqlite and config.toml there; point data_dir at /mnt/mailarchive/Data
-   sudo -u mailarchive /opt/mailstore-tools/.venv/bin/python -m mailarchive.mcp_server set-password /var/lib/mailarchive/historic
+   sudo -u mailarchive /opt/mailstore-tools/.venv/bin/python -m mailarchive.api_server new-secret /var/lib/mailarchive/historic
    ```
-3. **Unit.** `deploy/mail-archive-historic.service` (sandboxed: unprivileged
+3. **Certificate**, as above, in `/var/lib/mailarchive/historic/tls/`, owned by
+   the service user.
+4. **Unit.** `deploy/mail-archive-historic.service` (sandboxed: unprivileged
    user, read-only file system apart from the set directory, no capabilities).
-4. **Firewall.** Allow the port from the LAN/VPN ranges only.
+5. **Firewall.** Allow the port from the Vultr box's address only, for example
+   `sudo ufw allow from <that address> to any port 8770 proto tcp`.
+6. **calmcp.** Apply [calmcp-integration-prompt.md](calmcp-integration-prompt.md)
+   and give it the address, the secret and the certificate.
 
 ## Who can read what
 
@@ -110,16 +128,24 @@ time taken. Never search text, message content, passwords or tokens.
 |--|--|--|
 | `.dat` containers and the `.key` file (together: every message) | Paul's NAS, `O:` | NAS accounts with access to that share; the service through its read-only mount |
 | `index.sqlite` (message text, attachment text, addresses) | Ubuntu box, local disk | the service user (file mode 0600) and root |
-| `auth.json` (password hash, token hashes) | Ubuntu box, beside the index | the service user and root |
+| `api.secret` (lets its holder call the API from an allowed address) | Ubuntu box beside the index; a copy in calmcp's settings on the Vultr box | the service user and root here; the `calmcp` user and root there |
 | Temporary `.fdb` copy | Ubuntu box, during an index build only | the user running the build; deleted when it ends |
 
 The index alone is enough to read message text, so treat the box's disk as
-holding mail. The key file never leaves the NAS; the server reads it over the
-mount each time it starts.
+holding mail. The key file never leaves the NAS.
+
+What changes with this route: the Vultr box can now ask for any message. Its
+compromise would expose the archive for as long as the secret stands, though
+the data itself stays at home. Stopping the service here, or replacing the
+secret, cuts it off.
 
 ## Acceptance checks still to run (after go-ahead)
 
-- Claude reaches the endpoint by the D5 route, searches, opens a message and
-  retrieves an attachment.
-- An unauthenticated request gets 401 (covered by the test suite in-process).
-- The endpoint does not answer from outside the VPN.
+- From Claude, through calmcp: search, open a message, read an attachment's
+  text and fetch an attachment.
+- A request without the secret gets 401, and one from another LAN or VPN
+  address gets 403 (covered in-process by the test suite; repeat on the wire).
+- The port does not answer from the internet, and calmcp's public endpoint
+  returns nothing from the archive without Paul's sign-in.
+- With this box off, the archive tools fail with a clear message and the rest
+  of calmcp carries on.

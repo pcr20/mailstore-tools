@@ -255,6 +255,14 @@ Still open (defaults apply unless Paul says otherwise):
   available while the data stays at home. Confirm with Paul before building
   either.
 
+> Note, 2026-12-24: **D5 settled.** Paul chose neither as written: Claude
+> reaches the historic set through calmcp, his existing connector on the Vultr
+> box, which forwards the archive tools over the VPN to an internal API on the
+> Ubuntu box. So Phase 3 is that API (shared secret, one allowed caller) and
+> not a stand-alone MCP server with its own OAuth, and "does not answer from
+> outside the VPN" applies to the API. See `server.md` and
+> `calmcp-integration-prompt.md`.
+
 ## 10. Rules for the build
 
 - Never write to an archive folder (`.fdb`, `.dat`, `.key`, index files MailStore
